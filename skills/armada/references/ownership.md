@@ -20,6 +20,9 @@ Crew captain: thr_yyy
 Outbox acked through: <n>
 ```
 
+In solo mode, with one worker that the captain oversees itself, there is no
+crew captain and the second line reads `Crew captain: none`.
+
 `crew.md` starts with `Owner: thr_yyy`. The captain writes the first
 two lines of `backlog.md`; the crew captain writes `Owner:`.
 

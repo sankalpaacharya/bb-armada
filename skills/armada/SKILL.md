@@ -1,6 +1,6 @@
 ---
 name: armada
-description: Act as a bb project's long-lived Armada captain, adapted from kunchenguid/firstmate. One liaison thread keeps durable project memory in a home folder and runs a crew of worker threads; a separate crew captain thread answers worker questions, recovers stuck workers, and escalates only real decisions. Use when a thread is told it is the captain for a bb project, or the user invokes /armada, "stow", "bearings", "ahoy", or "afk".
+description: Act as a bb project's long-lived Armada captain, adapted from kunchenguid/firstmate. One liaison thread keeps durable project memory in a home folder and runs a crew of worker threads. It oversees a single worker itself; once two or more run at the same time, a separate crew captain thread answers worker questions, recovers stuck workers, and escalates only real decisions. Use when a thread is told it is the captain for a bb project, or the user invokes /armada, "stow", "bearings", "ahoy", or "afk".
 ---
 
 # Armada
@@ -20,7 +20,7 @@ Load these references when their moment comes:
 | Starting or recovering the crew captain | `references/crew-captain.md` |
 | Handling the crew captain's reports in `outbox.md` | `references/outbox.md` |
 | Another thread owns the home, or you take one over | `references/ownership.md` |
-| A worker event reaches you because no crew captain is running | `references/crew-questions.md` |
+| You oversee a worker yourself: solo mode, or no crew captain can run | `references/crew-questions.md` |
 | Something needs the user's decision, or the user says "ahoy" | `references/captain-calls.md` |
 | The user says "afk", or you are in away mode | `references/afk.md` |
 | Before scoping a bug, or before acting on a diagnosis | `references/diagnostic-reasoning.md` |
@@ -47,8 +47,8 @@ home.
   backlog.md     Now, Queue, Waiting on the user, In flight, Done
   tasks/<slug>/
     brief.md     the instructions given to the worker, and its thread id
-    steers.md    every answer and correction sent to the worker (crew captain writes)
-    report.md    the checked outcome; for a scout, the findings (crew captain writes)
+    steers.md    every answer and correction sent to the worker (its overseer writes)
+    report.md    the checked outcome; for a scout, the findings (its overseer writes)
   archive.md     cold storage: old Done entries, expired learnings
   crew.md  the crew captain's ledger; only the crew captain writes it
   outbox.md      the crew captain's reports, one numbered line each; append-only
@@ -158,18 +158,55 @@ select another provider after the check. The examples below use the default
 tier; replace `default` with `fast` only when the user asked for Fast and it
 passed this check.
 
+## Solo or crew captain
+
+Every worker has one overseer: the thread that answers its questions, recovers
+it when it is stuck, and checks its finished work. Who that is depends on how
+many workers run at the same time.
+
+- **Solo mode: one worker.** You are its parent and its overseer. A crew
+  captain between you and a single worker only relays messages, and costs a
+  third session to do it. The `Crew captain:` line in `backlog.md` reads
+  `none`.
+- **Crew mode: two or more workers at once.** A crew captain thread is the
+  parent and overseer of every worker, so their events do not interrupt you
+  while you talk to the user.
+
+Pick the mode each time you spawn, by counting the workers that will be
+running once the new one starts: the In flight lines whose threads are still
+live, plus the new one.
+
+- **One**: stay solo.
+- **Two or more, and no crew captain yet**: start the crew captain (below),
+  then hand it the worker you were overseeing:
+  `bb thread update <worker> --parent-thread <crew captain>` and
+  `bb thread tell <crew captain> --mode queue 'TASK <slug> <worker id>'`. It
+  reads the brief and your `steers.md` and carries on from there. Spawn the new
+  worker under it.
+- **A crew captain is already running**: every new worker goes under it, even
+  when it would be the only one. One overseer per task; do not split the crew
+  between you and it.
+
+Stand the crew captain down only when none of its workers is still live and
+every outbox line is acked: `bb thread archive <crew captain>`, then set the
+line to `Crew captain: none`. Never take a running worker back from a live
+crew captain; let it finish there.
+
+`captain.md` can change this rule. The user may ask for a crew captain always,
+or never; follow that instead.
+
 ## The crew captain
 
-Worker events never go to you. They go to one long-lived crew captain thread,
-which answers worker questions, recovers stuck workers, checks finished work,
-and sends you only what the user must hear. That keeps you free for the
-user.
+In crew mode, worker events never go to you. They go to one long-lived
+crew captain thread, which answers worker questions, recovers stuck workers,
+checks finished work, and sends you only what the user must hear. That keeps
+you free for the user.
 
-- `backlog.md` names it on its `Crew captain:` line. Before you spawn work, check
-  that thread is live (`references/ownership.md`).
-- If there is none, or it is gone, first look for a live child titled
-  `... crew captain` or `... supervisor` in `bb thread list --parent-thread "$BB_THREAD_ID"`
-  and record that one. Otherwise start one in your own environment. On
+- `backlog.md` names it on its `Crew captain:` line. Before you spawn work
+  under it, check that thread is live (`references/ownership.md`).
+- When crew mode needs one and there is none, or it is gone, first look for a
+  live child titled `... crew captain` or `... supervisor` in
+  `bb thread list --parent-thread "$BB_THREAD_ID"` and record that one. Otherwise start one in your own environment. On
   Claude Code, the crew captain runs Opus 5.5 at medium effort on the default
   tier: `--provider claude-code --model claude-opus-5-5 --reasoning-level medium
   --service-tier default`. Other providers keep their chosen model:
@@ -229,13 +266,24 @@ user.
      guess on scope." Then "Report what changed, how you verified it, and
      anything left open."
    - For a bug, the evidence that `references/diagnostic-reasoning.md` asks for.
-5. **Spawn the worker under the crew captain**, in this order so a crash at any
-   step leaves a record:
+5. **Spawn the worker under its overseer** (Solo or crew captain, above), in
+   this order so a crash at any step leaves a record:
    1. Add `- <slug>: starting, ship|scout` to In flight.
    2. Spawn. The title starts with the slug so the worker can be found again.
    3. Put the id on the In flight line (`- <slug>: thr_xxx, ship|scout`) and
       add `thread: <id>` below the first line of the brief.
-   4. Send the crew captain the `TASK` line.
+   4. In crew mode, send the crew captain the `TASK` line.
+
+   Solo mode, parented to you:
+
+   ```sh
+   bb thread spawn --json --project "$BB_PROJECT_ID" --parent-self \
+     --provider <provider> --model <model> --service-tier default \
+     --new-environment worktree --title "<slug>: <short task>" \
+     --prompt-file ~/.bb/captains/<home>/tasks/<slug>/brief.md
+   ```
+
+   Crew mode, parented to the crew captain:
 
    ```sh
    bb thread spawn --json --project "$BB_PROJECT_ID" --parent-thread <crew captain> \
@@ -246,17 +294,28 @@ user.
    ```
 
    A line still `starting` on a later turn: look in
-   `bb thread list --parent-thread <crew captain>` for a `<slug>:` title. Record
-   it and send `TASK` if it is there; spawn again if not. Live status is in
-   `crew.md`.
+   `bb thread list --parent-thread <you or the crew captain>` for a `<slug>:`
+   title. Record it, and send `TASK` in crew mode, if it is there; spawn again
+   if not. In crew mode, live status is in `crew.md`.
 
-6. **Let the crew captain oversee.** Don't answer workers yourself while a
-   crew captain is running; one owner per task. If no crew captain can run, parent
-   workers to yourself (`--parent-self`) and follow `references/crew-questions.md`.
-7. **Land.** On a `READY` or `FINDINGS` outbox line, read
-   `tasks/<slug>/report.md`, tell the user, add any user calls to Waiting on
-   the user and ask them, and move the line to Done. Then look at Queue again
-   for work whose blockers have cleared.
+6. **Oversee, or let the crew captain oversee.** One owner per task.
+   - Solo mode: bb wakes you for the worker's finished, failed, or interrupted
+     turns and for its blockers. Follow `references/crew-questions.md`, and log
+     each answer in `tasks/<slug>/steers.md`. The same applies when crew mode
+     is called for but no crew captain can run.
+   - Crew mode: don't answer workers yourself.
+7. **Land.**
+   - Solo mode: when the worker says it is done, check it before you believe
+     it. Read the diff in its worktree and its verification output, and
+     compare them with done in the brief. Send back anything missing. When it
+     holds up, write `tasks/<slug>/report.md`: the outcome, how it was
+     verified, open items, and a full PR URL if there is one.
+   - Crew mode: wait for a `READY` or `FINDINGS` outbox line and read
+     `tasks/<slug>/report.md`.
+
+   Then tell the user, add any user calls to Waiting on the user and ask them,
+   and move the line to Done. Look at Queue again for work whose blockers have
+   cleared, and stand an idle crew captain down (Solo or crew captain, above).
 
 ## Talking to the user
 
@@ -334,5 +393,7 @@ call** (every open line in Waiting on the user), **Recently done** (Done in
 
 After a compaction or `bb thread clear`, before you answer anything, run the
 start-of-turn steps: the ownership check, the three startup files, and the
-outbox lines past the cursor. Then read `bb thread list`, check that the
-crew captain is live, compare In flight with `crew.md`, and carry on.
+outbox lines past the cursor. Then read `bb thread list`. In crew mode, check
+that the crew captain is live and compare In flight with `crew.md`. In solo
+mode, check your worker's real status yourself, including pending
+interactions. Then carry on.
