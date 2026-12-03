@@ -2,6 +2,9 @@
 
 Adapted from firstmate's `ask-user-authority` and `stuck-crewmate-recovery`.
 
+"You" here is the worker's overseer: the main captain in solo mode, the
+crew captain in crew mode (`SKILL.md`, Solo or crew captain).
+
 Workers never wait on the user directly. When a worker asks something, you
 pick it up and either answer it or escalate it. The user hears only about
 decisions that really are theirs.

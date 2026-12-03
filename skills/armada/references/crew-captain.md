@@ -4,6 +4,11 @@ Adapted from firstmate's supervision host: a second, long-lived session that
 takes every routine worker event so the main captain is never interrupted
 while it talks to the user.
 
+Main oversees a single worker itself and starts you only when two or more run
+at the same time (`SKILL.md`, Solo or crew captain). So your first worker has
+often been running for a while under main, and main stands you down once all
+your workers are finished.
+
 ```
 user ⇄ main captain          talks to the user, owns memory, briefs work
               │  spawns once (--parent-notifications stuck)
@@ -47,7 +52,9 @@ each blocker. Main also messages you. On every wake:
 2. **Adopt what you do not know.** For each thread in
    `bb thread list --parent-thread <your id>` that has no ledger line: find its
    task from its In flight line in `backlog.md` or the `<slug>:` at the start
-   of its title, read `tasks/<slug>/brief.md`, and add the ledger line. A
+   of its title, read `tasks/<slug>/brief.md`, and add the ledger line. If
+   `tasks/<slug>/steers.md` already exists, main oversaw this worker before
+   you: read it, keep to what main answered, and append to it. A
    `TASK` line from main can be lost; this step makes it unnecessary. A child
    with no brief gets the line `- ?: thr_xxx, unknown` and is left alone.
 3. **New task from main** (`TASK <slug> thr_xxx`): add its ledger line and read
