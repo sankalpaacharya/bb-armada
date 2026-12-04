@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import type {
   PluginSidebarProject,
   PluginSidebarThread,
@@ -18,6 +18,7 @@ import {
 import { HEADER_ACTION, SECTION_TEXT } from "@/lib/styles";
 import { cn } from "@/lib/utils";
 import type { Choice } from "./choice-list";
+import { Collapse } from "./collapse";
 import { Dropdown } from "./dropdown";
 import { addToCaptainItems, makeCaptainItem, parkItems } from "./menu-items";
 import { Note, SectionHeader } from "./section";
@@ -33,11 +34,14 @@ export function ThreadsSection({
   onScope,
   status,
   activeThreadId,
+  open,
+  onToggleOpen,
   parkActions,
   captains,
   crewActions,
   onOpen,
   onAdopt,
+  shelves,
 }: {
   /** Every active entry, for the picker's counts. */
   entries: readonly ThreadEntry[];
@@ -51,12 +55,17 @@ export function ThreadsSection({
   onScope: (scope: ThreadScope) => void;
   status: PluginSidebarThreadsState["status"] | "loading-captains";
   activeThreadId: string | null;
+  /** Whether the section shows its threads and shelves; remembered across reloads. */
+  open: boolean;
+  onToggleOpen: () => void;
   parkActions: ParkActions;
   /** The captains a thread can join. */
   captains: readonly CaptainEntry[];
   crewActions: CrewActions;
   onOpen: OpenThread;
   onAdopt: (thread: PluginSidebarThread) => void;
+  /** The Inactive, Snoozed and Settled shelves, folded under the list. */
+  shelves: ReactNode;
 }) {
   const counts = useMemo(() => countByProject(entries), [entries]);
   const logos = useProjectLogos();
@@ -82,10 +91,12 @@ export function ThreadsSection({
   ];
 
   return (
-    <section className="flex flex-col gap-1">
+    <section aria-label="Threads" className="flex min-w-0 flex-col gap-1">
       <SectionHeader
         title="Threads"
         count={scoped.length}
+        open={open}
+        onToggle={onToggleOpen}
         actions={
           <Dropdown
             label="Show threads from"
@@ -114,41 +125,44 @@ export function ThreadsSection({
           </Dropdown>
         }
       />
-      {status === "loading" || status === "loading-captains" ? (
-        <Note>Loading threads…</Note>
-      ) : status === "error" && entries.length === 0 ? (
-        <Note>Could not load threads</Note>
-      ) : scoped.length === 0 && shelvedCount > 0 ? null : scoped.length === 0 ? (
-        <Note>
-          {scopeName === null
-              ? "No threads yet"
-              : chosenNames.length === 1
-                ? `No threads in ${scopeName} yet.`
-                : "No threads in these projects yet."}
-        </Note>
-      ) : (
-        <ul aria-label="Threads" className="m-0 flex flex-col gap-0.5 p-0">
-          {scoped.map((entry) => (
-            <ThreadCard
-              key={entry.thread.id}
-              entry={entry}
-              active={entry.thread.id === activeThreadId}
-              showProject={scope.length !== 1}
-              parkActions={parkActions}
-              inline={[
-                ...(entry.adoptable
-                  ? [makeCaptainItem(() => onAdopt(entry.thread))]
-                  : []),
-                ...addToCaptainItems(entry, captains, (captainId) =>
-                  crewActions.add(entry.thread.id, captainId),
-                ),
-                ...parkItems(entry, parkActions),
-              ]}
-              onOpen={onOpen}
-            />
-          ))}
-        </ul>
-      )}
+      <Collapse open={open}>
+        {status === "loading" || status === "loading-captains" ? (
+          <Note>Loading threads…</Note>
+        ) : status === "error" && entries.length === 0 ? (
+          <Note>Could not load threads</Note>
+        ) : scoped.length === 0 && shelvedCount > 0 ? null : scoped.length === 0 ? (
+          <Note>
+            {scopeName === null
+                ? "No threads yet"
+                : chosenNames.length === 1
+                  ? `No threads in ${scopeName} yet.`
+                  : "No threads in these projects yet."}
+          </Note>
+        ) : (
+          <ul aria-label="Threads" className="m-0 flex flex-col gap-0.5 p-0">
+            {scoped.map((entry) => (
+              <ThreadCard
+                key={entry.thread.id}
+                entry={entry}
+                active={entry.thread.id === activeThreadId}
+                showProject={scope.length !== 1}
+                parkActions={parkActions}
+                inline={[
+                  ...(entry.adoptable
+                    ? [makeCaptainItem(() => onAdopt(entry.thread))]
+                    : []),
+                  ...addToCaptainItems(entry, captains, (captainId) =>
+                    crewActions.add(entry.thread.id, captainId),
+                  ),
+                  ...parkItems(entry, parkActions),
+                ]}
+                onOpen={onOpen}
+              />
+            ))}
+          </ul>
+        )}
+        {shelves}
+      </Collapse>
     </section>
   );
 }

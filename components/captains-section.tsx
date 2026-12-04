@@ -56,6 +56,8 @@ export function CaptainsSection({
   captains,
   threads,
   activeThreadId,
+  open,
+  onToggleOpen,
   onOpen,
   onDialog,
 }: {
@@ -64,6 +66,9 @@ export function CaptainsSection({
   /** Every active thread, of which a captain's working and waiting workers nest under it. */
   threads: readonly ThreadEntry[];
   activeThreadId: string | null;
+  /** Whether the section shows its captains; remembered across reloads. */
+  open: boolean;
+  onToggleOpen: () => void;
   onOpen: OpenThread;
   onDialog: (state: CaptainDialogState) => void;
 }) {
@@ -156,10 +161,12 @@ export function CaptainsSection({
     over != null && "folderId" in over ? over.folderId : null;
 
   return (
-    <section className="flex min-w-0 flex-col gap-1">
+    <section aria-label="Captains" className="flex min-w-0 flex-col gap-1">
       <SectionHeader
         title="Captains"
         count={status === "ready" ? captains.length : undefined}
+        open={open}
+        onToggle={onToggleOpen}
         actions={
           <Dropdown
             label="Add"
@@ -178,7 +185,7 @@ export function CaptainsSection({
           </Dropdown>
         }
       />
-      <div>
+      <Collapse open={open}>
         {pinned.length === 0 ? null : (
           <PinnedCaptains
             captains={pinned}
@@ -252,7 +259,7 @@ export function CaptainsSection({
             ))}
           </>
         )}
-      </div>
+      </Collapse>
     </section>
   );
 }

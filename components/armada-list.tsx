@@ -21,15 +21,24 @@ import {
   scopeThreads,
 } from "@/lib/scope";
 import type { ThreadEntry } from "@/lib/model";
+import {
+  isSectionOpen,
+  isShelfOpen,
+  toggled,
+  type ShelfName,
+  type SidebarSection,
+} from "@/lib/sidebar-layout";
 import { parseBooleanMap, removeStored } from "@/lib/storage";
 import { CaptainDialog, type CaptainDialogState } from "./captain-dialog";
 import { CaptainsSection } from "./captains-section";
+import { SectionDivider } from "./section";
 import { ShelfSection } from "./shelf-section";
 import type { OpenThread } from "./thread-link";
 import { ThreadsSection } from "./threads-section";
 
 const SCOPE_KEY = "armada/thread-scope";
 const SHELVES_KEY = "armada/shelves";
+const SECTIONS_KEY = "armada/sections";
 /** The registry cache from before captains were read through RPC, and the deck's old worker toggles. */
 const RETIRED_KEYS = ["armada/captains", "armada/captain-toggles"];
 
@@ -49,6 +58,11 @@ export function ArmadaList({
   const [storedScope, setScope] = useStoredState(SCOPE_KEY, parseScope, ALL_PROJECTS);
   const [shelves, setShelves] = useStoredState(
     SHELVES_KEY,
+    parseBooleanMap,
+    {},
+  );
+  const [sections, setSections] = useStoredState(
+    SECTIONS_KEY,
     parseBooleanMap,
     {},
   );
@@ -87,11 +101,19 @@ export function ArmadaList({
     onNavigate();
   };
 
-  const shelf = (name: "inactive" | "snoozed" | "settled") => {
-    const open = shelves[name] ?? name !== "settled";
+  const section = (name: SidebarSection) => {
+    const open = isSectionOpen(sections, name);
     return {
       open,
-      onToggleOpen: () => setShelves({ ...shelves, [name]: !open }),
+      onToggleOpen: () => setSections(toggled(sections, name, open)),
+    };
+  };
+
+  const shelf = (name: ShelfName) => {
+    const open = isShelfOpen(shelves, name);
+    return {
+      open,
+      onToggleOpen: () => setShelves(toggled(shelves, name, open)),
       activeThreadId,
       actions: parkActions,
       onOpen: openThread,
@@ -102,40 +124,53 @@ export function ArmadaList({
     <div
       ref={rows.ref}
       onKeyDown={rows.onKeyDown}
-      className="flex min-h-full shrink-0 flex-col gap-6 px-1.5 pb-2"
+      className="flex min-h-full shrink-0 flex-col gap-3 px-1.5 pb-2"
     >
       <CaptainsSection
         status={captains.status}
         captains={model.captains}
         threads={model.threads}
         activeThreadId={activeThreadId}
+        {...section("captains")}
         onOpen={openThread}
         onDialog={setDialog}
       />
-      <div className="flex flex-col">
-        <ThreadsSection
-          entries={loose.threads}
-          scoped={scoped}
-          shelvedCount={inactive.length + snoozed.length + settled.length}
-          projects={pickable}
-          scope={scope}
-          onScope={setScope}
-          status={captains.status === "loading" ? "loading-captains" : status}
-          activeThreadId={activeThreadId}
-          parkActions={parkActions}
-          captains={model.captains}
-          crewActions={crewActions}
-          onOpen={openThread}
-          onAdopt={(thread) => setDialog({ kind: "adopt", thread })}
-        />
-        <ShelfSection
-          title="Inactive"
-          entries={inactive}
-          {...shelf("inactive")}
-        />
-        <ShelfSection title="Snoozed" entries={snoozed} {...shelf("snoozed")} />
-        <ShelfSection title="Settled" entries={settled} {...shelf("settled")} />
-      </div>
+      <SectionDivider />
+      <ThreadsSection
+        entries={loose.threads}
+        scoped={scoped}
+        shelvedCount={inactive.length + snoozed.length + settled.length}
+        projects={pickable}
+        scope={scope}
+        onScope={setScope}
+        status={captains.status === "loading" ? "loading-captains" : status}
+        activeThreadId={activeThreadId}
+        {...section("threads")}
+        parkActions={parkActions}
+        captains={model.captains}
+        crewActions={crewActions}
+        onOpen={openThread}
+        onAdopt={(thread) => setDialog({ kind: "adopt", thread })}
+        shelves={
+          <>
+            <ShelfSection
+              title="Inactive"
+              entries={inactive}
+              {...shelf("inactive")}
+            />
+            <ShelfSection
+              title="Snoozed"
+              entries={snoozed}
+              {...shelf("snoozed")}
+            />
+            <ShelfSection
+              title="Settled"
+              entries={settled}
+              {...shelf("settled")}
+            />
+          </>
+        }
+      />
       {dialog === null ? null : (
         <CaptainDialog
           state={dialog}

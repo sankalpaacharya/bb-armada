@@ -86,7 +86,7 @@ export function ShelfSection({
   const shown = !open ? [] : expanded ? entries : entries.slice(0, PREVIEW);
   const hidden = entries.length - shown.length;
   return (
-    <section aria-label={title} className="flex flex-col pt-3">
+    <section aria-label={title} className="flex flex-col pt-2">
       <ShelfHeading
         title={title}
         count={entries.length}

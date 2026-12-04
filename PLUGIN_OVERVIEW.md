@@ -18,7 +18,7 @@ can filter by project, and quiet shelves for what you have settled or snoozed.
   they are kept in its `captain.md` and it follows them every turn.
 - **Settle and snooze.** Hover a finished card for **Settle** and **Snooze until
   tomorrow**, or right-click for the snooze presets. Settled and snoozed
-  threads fold into one-line shelves below the list. A snooze wakes on time,
+  threads fold into one-line shelves at the bottom of Threads. A snooze wakes on time,
   and any thread that starts working or needs you comes straight back,
   whatever you filed it as.
 

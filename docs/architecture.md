@@ -161,8 +161,11 @@ opens in the user's default browser. The server opens only a PR's page on
 github.com. When that fails, bb opens it instead (`lib/open-pull-request.ts`).
 
 Pull request numbers come from bb's GitHub PR Status plugin. Without it, rows
-show no PR numbers. The sidebar remembers the project filter and which shelves
-are open in `localStorage`.
+show no PR numbers. The sidebar is two sections, Captains then Threads, each
+with its own controls in its header and a divider between them. The
+Inactive, Snoozed and Settled shelves sit at the bottom of Threads, folded
+until opened. The sidebar remembers the project filter, which sections are
+folded, and which shelves are open in `localStorage`.
 
 ## Layout
 
