@@ -12,6 +12,7 @@ import {
 import { hasSupervisorTitle } from "./forest";
 import { decideAutoArchive, type PullRequestFacts } from "./lifecycle";
 import { PULL_REQUESTS_PLUGIN_ID } from "./pull-requests";
+import { worktreeArchiveContract } from "./worktree-archive-contract";
 
 export const ARCHIVE_LOG = ".armada-archives.jsonl";
 
@@ -50,10 +51,7 @@ export function threadsWithLiveChildren(
 }
 
 type Candidate = {
-  threadId: string;
-  environmentId: string | null;
-  projectId: string;
-  title: string | null;
+  thread: ListedThread;
   idleDays: number;
 };
 
@@ -75,8 +73,38 @@ export function createAutoArchive(
   },
 ) {
   const { threads } = bb.sdk;
+  const host = bb.hosts.experimental_client({ contract: worktreeArchiveContract });
   const messageOf = (cause: unknown) =>
     cause instanceof Error ? cause.message : String(cause);
+
+  const worktreeIsSafe = async (thread: ListedThread): Promise<boolean> => {
+    const {
+      environmentId,
+      environmentHostId: hostId,
+      environmentIsWorktree,
+      environmentPath,
+      environmentProviderId,
+      environmentWorkspaceDisplayKind: kind,
+    } = thread;
+    if (environmentId === null) return true;
+    if (
+      kind === "other" &&
+      environmentIsWorktree !== true &&
+      environmentProviderId !== "git-worktree"
+    )
+      return true;
+    if (!hostId || !environmentPath) return false;
+    try {
+      return await host.call(
+        "mayArchiveWorktree",
+        { path: environmentPath },
+        { hostId },
+      );
+    } catch (cause) {
+      bb.log.warn(`could not inspect worktree for ${thread.id}: ${messageOf(cause)}`);
+      return false;
+    }
+  };
 
   const decisions = (
     thread: ListedThread,
@@ -127,7 +155,7 @@ export function createAutoArchive(
     );
     const pullRequests = await loadPullRequests(bb, [...environmentIds]);
     return workers.flatMap((thread) => {
-      const { id: threadId, environmentId, projectId, title } = thread;
+      const { environmentId } = thread;
       const idleDays = decisions(
         thread,
         afterDays,
@@ -137,14 +165,13 @@ export function createAutoArchive(
           : (pullRequests.get(environmentId) ?? { outcome: "unknown" }),
         false,
       );
-      return idleDays === null
-        ? []
-        : [{ threadId, environmentId, projectId, title, idleDays }];
+      return idleDays === null ? [] : [{ thread, idleDays }];
     });
   };
 
   const run = async (): Promise<void> => {
-    for (const { threadId, environmentId } of await preview()) {
+    for (const { thread: candidate } of await preview()) {
+      const { id: threadId, environmentId } = candidate;
       try {
         let pullRequest: PullRequestFacts = { outcome: "absent" };
         if (environmentId !== null) {
@@ -157,6 +184,7 @@ export function createAutoArchive(
           const facts = await loadPullRequests(bb, [environmentId]);
           pullRequest = facts.get(environmentId) ?? { outcome: "unknown" };
         }
+        if (!(await worktreeIsSafe(candidate))) continue;
         const [afterDays, coordinators, all] = await Promise.all([
           readAfterDays(),
           readCoordinatorIds(),
@@ -166,6 +194,12 @@ export function createAutoArchive(
         if (
           !thread ||
           thread.environmentId !== environmentId ||
+          thread.environmentHostId !== candidate.environmentHostId ||
+          thread.environmentPath !== candidate.environmentPath ||
+          thread.environmentIsWorktree !== candidate.environmentIsWorktree ||
+          thread.environmentProviderId !== candidate.environmentProviderId ||
+          thread.environmentWorkspaceDisplayKind !==
+            candidate.environmentWorkspaceDisplayKind ||
           thread.visibility !== "visible" ||
           thread.archivedAt !== null ||
           !isWorker(thread)
@@ -204,13 +238,16 @@ export function createAutoArchive(
     return running;
   };
   return {
-    preview: async () =>
-      (await preview()).map(({ threadId, projectId, title, idleDays }) => ({
-        threadId,
-        projectId,
-        title,
-        idleDays,
-      })),
+    preview: async () => {
+      const eligible = [];
+      for (const { thread, idleDays } of await preview()) {
+        if (await worktreeIsSafe(thread)) {
+          const { id: threadId, title, projectId } = thread;
+          eligible.push({ threadId, projectId, title, idleDays });
+        }
+      }
+      return eligible;
+    },
     archive,
   };
 }

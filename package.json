@@ -14,6 +14,7 @@
     },
     "server": "./server.ts",
     "app": "./app.tsx",
+    "host": "./host.ts",
     "skills": [
       "skills"
     ]
@@ -63,6 +64,7 @@
     "skills",
     "server.ts",
     "app.tsx",
+    "host.ts",
     "components",
     "hooks",
     "lib",

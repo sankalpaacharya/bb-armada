@@ -71,6 +71,8 @@ try {
     "app.js",
     "app.css",
     "app.meta.json",
+    "host.js",
+    "host.meta.json",
   ]) {
     assert.ok(
       (await readFile(join(extracted, "dist", artifact))).length > 0,
