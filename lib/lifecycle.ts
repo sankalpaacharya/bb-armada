@@ -282,3 +282,34 @@ export function decideAutoSettle({
   if (wanted === null || wanted === settled) return "keep";
   return wanted ? "settle" : "unsettle";
 }
+
+export type AutoArchiveThread = AutoSettleThread & {
+  isCoordinator: boolean;
+  hasLiveChildren: boolean;
+};
+
+export function decideAutoArchive({
+  now,
+  afterDays,
+  thread,
+  pullRequest,
+}: {
+  now: number;
+  afterDays: number;
+  thread: AutoArchiveThread;
+  pullRequest: PullRequestFacts;
+}): number | null {
+  const idleDays = (now - thread.lastActivityAt) / DAY;
+  if (
+    !(afterDays > 0 && idleDays >= afterDays) ||
+    thread.isCoordinator ||
+    thread.hasLiveChildren ||
+    cannotAutoSettle(null, thread) ||
+    pullRequest.outcome === "unknown" ||
+    (pullRequest.outcome === "available" &&
+      (pullRequest.state === "open" || pullRequest.state === "draft"))
+  ) {
+    return null;
+  }
+  return idleDays;
+}

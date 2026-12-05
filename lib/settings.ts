@@ -37,6 +37,13 @@ export const SETTINGS = {
       "A closed pull request always settles its thread; this adds merged ones.",
     default: true,
   },
+  autoArchiveAfterDays: {
+    type: "number",
+    label: "Archive idle workers after, days (0 = never)",
+    description: "Archive worker threads after this many days without activity.",
+    experimental_schema: z.number().int().min(0).max(365),
+    default: 5,
+  },
   logoSkipProjects: {
     type: "string",
     label: "Projects to leave alone for logos",
@@ -136,6 +143,7 @@ export function withAutoCompactProject(
 export type ShelfSettings = {
   inactiveAfterMs: number | null;
   autoSettle: AutoSettleSettings;
+  autoArchiveAfterDays: number;
 };
 
 const count = (value: unknown, fallback: number): number =>
@@ -158,6 +166,10 @@ export function parseSettings(
   );
   return {
     inactiveAfterMs: hours === 0 ? null : hours * HOUR,
+    autoArchiveAfterDays: count(
+      source.autoArchiveAfterDays,
+      SETTINGS.autoArchiveAfterDays.default,
+    ),
     autoSettle: {
       afterDays: days === 0 ? null : days,
       onMerge:

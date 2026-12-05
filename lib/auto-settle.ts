@@ -20,7 +20,7 @@ import {
 } from "./lifecycle";
 import { PULL_REQUESTS_PLUGIN_ID } from "./pull-requests";
 
-type ListedThread = Awaited<
+export type ListedThread = Awaited<
   ReturnType<BbPluginApi["sdk"]["threads"]["list"]>
 >[number];
 
@@ -29,22 +29,22 @@ const KEYS_PER_CALL = 25;
 const CONCURRENT_CALLS = 4;
 const TURN_IN_FLIGHT = new Set(["active", "pending", "starting", "stopping"]);
 
-/** The same threads the list folds, so a card here is a card there. */
-async function loadThreads(bb: BbPluginApi): Promise<ListedThread[]> {
+export async function loadThreads(
+  bb: BbPluginApi,
+  filters: Pick<
+    NonNullable<Parameters<BbPluginApi["sdk"]["threads"]["list"]>[0]>,
+    "archived" | "includeHidden"
+  >,
+): Promise<ListedThread[]> {
   const byId = new Map<string, ListedThread>();
   for (let offset = 0; ; offset += PAGE_SIZE) {
     const page = await bb.sdk.threads.list({
-      archived: false,
+      ...filters,
       limit: PAGE_SIZE,
       offset,
     });
     for (const thread of page) {
-      if (
-        thread.visibility === "visible" &&
-        thread.archivedAt === null &&
-        thread.deletedAt === null
-      )
-        byId.set(thread.id, thread);
+      if (thread.deletedAt === null) byId.set(thread.id, thread);
     }
     if (page.length < PAGE_SIZE) return [...byId.values()];
   }
@@ -54,16 +54,11 @@ function isWorking(thread: ListedThread): boolean {
   const { activity } = thread;
   return (
     TURN_IN_FLIGHT.has(thread.status) ||
-    activity.activeWorkflowCount +
-      activity.activeBackgroundAgentCount +
-      activity.activeBackgroundCommandCount +
-      activity.activePlanModeCount +
-      activity.activeGoalCount >
-      0
+    Object.values(activity).some((count) => count > 0)
   );
 }
 
-function foldCard(members: readonly ListedThread[]): AutoSettleThread {
+export function foldCard(members: readonly ListedThread[]): AutoSettleThread {
   return {
     lastActivityAt: Math.max(...members.map(lastActivityOf)),
     pinned: members.some((thread) => thread.pinnedAt !== null),
@@ -116,7 +111,7 @@ async function mapLimited<T, R>(
  * A batch that fails, and a row it cannot read or answers `unavailable`,
  * leaves those cards `unknown`, which changes nothing.
  */
-async function loadPullRequests(
+export async function loadPullRequests(
   bb: BbPluginApi,
   environmentIds: readonly string[],
 ): Promise<Map<string, PullRequestFacts>> {
@@ -180,14 +175,16 @@ export function createAutoSettle(
   const pass = async (): Promise<string[]> => {
     const settings = await readSettings();
     const [threads, captains, parks, supervisors] = await Promise.all([
-      loadThreads(bb),
+      loadThreads(bb, { archived: false }),
       listRecords(kv, CAPTAIN_KEY_PREFIX, parseStoredCaptain, bb.log.warn),
       listRecords(kv, PARK_KEY_PREFIX, parseStoredPark, bb.log.warn),
       readSupervisors(),
     ]);
     const parkOf = new Map(parks.map((park) => [park.threadId, park]));
     const { roots, subtreeOf } = threadForest(
-      threads,
+      threads.filter(
+        (thread) => thread.visibility === "visible" && thread.archivedAt === null,
+      ),
       new Set(captains.map((record) => record.threadId)),
       supervisors,
     );

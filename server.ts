@@ -2,6 +2,7 @@ import path from "node:path";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 
+import { ARCHIVE_LOG, createAutoArchive } from "./lib/auto-archive";
 import { COMPACTION_LOG, createAutoCompact } from "./lib/auto-compact";
 import { createAutoSettle } from "./lib/auto-settle";
 import {
@@ -297,6 +298,24 @@ export default async function plugin(bb: BbPluginApi) {
     readSupervisors,
     onChanged: () => bb.rpc.experimental_invalidate([PARKS_TAG]),
   });
+  const autoArchive = createAutoArchive(bb, {
+    readAfterDays: async () =>
+      parseSettings(await settings.get()).autoArchiveAfterDays,
+    readCoordinatorIds: async () => {
+      const [registered, backlogs] = await Promise.all([
+        kv.list(CAPTAIN_KEY_PREFIX),
+        homes.backlogs(),
+      ]);
+      return new Set([
+        ...registered.map((key) => key.slice(CAPTAIN_KEY_PREFIX.length)),
+        ...supervisorIdsOf(backlogs),
+        ...backlogs.flatMap(({ captainId }) =>
+          captainId === null ? [] : [captainId],
+        ),
+      ]);
+    },
+    logFile: path.join(HOMES_ROOT, ARCHIVE_LOG),
+  });
   const inBackground = (run: () => Promise<unknown>) => () => {
     run().catch((cause: unknown) =>
       bb.log.warn(`auto-settle failed: ${messageOf(cause)}`),
@@ -500,6 +519,7 @@ export default async function plugin(bb: BbPluginApi) {
     parks_keep: ({ threadId, at }) => savePark({ threadId, kind: "kept", at }),
 
     parks_evaluate: async () => ({ changed: await evaluate() }),
+    archive_preview: autoArchive.preview,
 
     captain_home: async (captain) => homes.home(await homeOfCaptain(captain)),
 
@@ -551,6 +571,7 @@ export default async function plugin(bb: BbPluginApi) {
 
   bb.background.schedule("auto-settle", "*/5 * * * *", async () => {
     await evaluate();
+    await autoArchive.archive();
   });
   const refreshLogos = async () => {
     if (await logos.refresh()) bb.rpc.experimental_invalidate([LOGOS_TAG]);

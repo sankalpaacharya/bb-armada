@@ -6,7 +6,8 @@ export type TreeThread = {
 };
 
 /** The armada skill titles a captain's crew captain "<project> crew captain"; older homes said "supervisor". */
-const SUPERVISOR_TITLE = /\b(?:crew captain|supervisor)$/i;
+export const hasSupervisorTitle = (title: string | null | undefined): boolean =>
+  /\b(?:crew captain|supervisor)$/i.test(title?.trim() ?? "");
 
 export const parentIdOf = (thread: TreeThread): string | null =>
   thread.parentThreadId ?? thread.lifecycleOwnerThreadId;
@@ -45,7 +46,7 @@ export function threadForest<T extends TreeThread>(
       captainIds.has(parentId) &&
       !captainIds.has(thread.id) &&
       (supervisorIds.has(thread.id) ||
-        SUPERVISOR_TITLE.test(thread.title?.trim() ?? ""))
+        hasSupervisorTitle(thread.title))
     )
       captainOf.set(thread.id, parentId);
   }

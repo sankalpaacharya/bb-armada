@@ -150,6 +150,18 @@ export const rpcContract = defineRpcContract({
     output: z.object({ changed: z.array(threadId) }),
   },
 
+  archive_preview: {
+    input: z.null(),
+    output: z.array(
+      z.object({
+        threadId,
+        projectId: idSchema,
+        title: z.string().nullable(),
+        idleDays: z.number(),
+      }),
+    ),
+  },
+
   captain_home: {
     input: z.strictObject(captain),
     output: captainHomeSchema,
